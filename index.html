@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>供用日数算定ツール (エクセル形式・基準書準拠)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @media print {
+            body { background-color: white; padding: 0 !important; }
+            .no-print { display: none !important; }
+            .print-shadow-none { box-shadow: none !important; border: none !important; }
+            .container-max { max-width: 100% !important; margin: 0 !important; }
+            input, select { border: none !important; background: transparent !important; -webkit-appearance: none; appearance: none; padding: 0 !important; }
+            table { border-collapse: collapse !important; width: 100% !important; }
+            th, td { border: 1px solid #000 !important; padding: 4px !important; }
+            .category-header { background-color: #e5e7eb !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .print-header { display: block !important; margin-bottom: 1rem; text-align: center; font-size: 1.25rem; font-weight: bold; }
+        }
+        
+        /* エクセル風のテーブルスタイル */
+        .excel-table { border-collapse: collapse; width: 100%; }
+        .excel-table th { background-color: #f3f4f6; border: 1px solid #d1d5db; text-align: center; font-size: 0.8rem; padding: 0.5rem; white-space: nowrap; position: sticky; top: 0; z-index: 10; }
+        .excel-table td { border: 1px solid #d1d5db; padding: 0; background-color: #fff; vertical-align: middle; }
+        .excel-table input { width: 100%; height: 100%; padding: 0.4rem; border: none; outline: none; background: transparent; font-size: 0.85rem; }
+        .excel-table input:focus { box-shadow: inset 0 0 0 2px #3b82f6; background-color: #fff !important; }
+        .excel-table input[type="number"] { text-align: right; }
+        
+        /* 数値入力のスピンボタン（上下矢印）を非表示にする */
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+        
+        /* 数量入力セルの強調（未入力） */
+        .qty-input {
+            background-color: #fffbeb !important; /* 薄い黄色 */
+            color: #1f2937 !important;
+            font-weight: bold;
+            cursor: text;
+            transition: background-color 0.2s;
+        }
+        .qty-input:focus {
+            background-color: #fef3c7 !important;
+            box-shadow: inset 0 0 0 2px #f59e0b !important;
+        }
+
+        /* 数量が入力されているセルのハイライト（入力済み） */
+        .active-qty { 
+            background-color: #eff6ff !important; 
+            font-weight: bold; 
+            color: #1d4ed8 !important; 
+        }
+        .active-qty:focus {
+            box-shadow: inset 0 0 0 2px #3b82f6 !important;
+        }
+        
+        .active-row td { background-color: #f8fafc; }
+        
+        .readonly-cell { background-color: #f9fafb !important; color: #4b5563; text-align: right; padding: 0.4rem; font-family: monospace; font-size: 0.85rem; }
+        .category-header { background-color: #e5e7eb; border: 1px solid #d1d5db; font-weight: bold; font-size: 0.85rem; padding: 0.4rem 0.8rem; color: #374151; }
+        .print-header { display: none; }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans min-h-screen">
+
+    <!-- タブメニュー (印刷時は非表示) -->
+    <div class="bg-white shadow mb-4 sticky top-0 z-40 no-print">
+        <div class="max-w-7xl mx-auto px-4 flex justify-between items-center">
+            <div class="flex">
+                <button onclick="switchTab('calc')" id="tab-calc" class="border-b-4 border-blue-600 py-3 px-6 text-blue-700 font-bold transition flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                    供用日数 算定表
+                </button>
+                <button onclick="switchTab('settings')" id="tab-settings" class="border-b-4 border-transparent py-3 px-6 text-gray-500 hover:text-gray-800 font-bold transition flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                    マスター設定
+                </button>
+            </div>
+            <div class="text-xs text-gray-500 hidden md:block">作業区分・構成は変更できません</div>
+        </div>
+    </div>
+
+    <!-- 印刷用ヘッダー -->
+    <div class="print-header">
+        供用日数 算定表 （<span id="printBaseYear">令和7</span>年度 設計業務等標準積算基準書 適用）
+    </div>
+
+    <!-- 1. 算定表ページ -->
+    <div id="page-calc" class="max-w-7xl mx-auto px-4 pb-10 relative container-max mt-4">
+        
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-4">
+            <div>
+                <h1 class="text-2xl font-bold text-gray-800 no-print">供用日数算定ツール <span class="text-sm font-normal text-gray-500 ml-2 bg-gray-200 px-2 py-1 rounded">適用: <span id="displayBaseYear">令和7</span>年度基準書</span></h1>
+                <p class="text-sm text-gray-500 mt-1 no-print">黄色のセルをクリックして数量を入力してください。不要な項目は左端の「✖」で非表示にできます。</p>
+            </div>
+            <div class="flex flex-wrap gap-2 no-print shrink-0 justify-end">
+                <button id="restoreHiddenBtn" onclick="restoreHiddenRows()" class="hidden bg-gray-50 hover:bg-gray-100 text-gray-600 border border-gray-200 px-3 py-2 rounded shadow transition flex items-center gap-1 text-sm font-bold" title="非表示にした項目を元に戻します">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+                    削除項目を復元 (<span id="hiddenCountText">0</span>)
+                </button>
+                <button onclick="clearAllQuantities()" class="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-3 py-2 rounded shadow transition flex items-center gap-1 text-sm font-bold" title="入力した数量だけを 0 に戻します">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd" />
+                    </svg>
+                    数量クリア
+                </button>
+                <button onclick="window.print()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded shadow transition flex items-center gap-2 text-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                    </svg>
+                    印刷
+                </button>
+            </div>
+        </div>
+
+        <div class="bg-white p-4 rounded shadow-md print-shadow-none mb-6">
+            <p class="text-xs text-blue-800 font-bold mb-2 bg-blue-50 inline-block px-2 py-1 rounded">供用日数 ＝ （架設日数 ＋ 調査・試験等作業日数 ＋ 撤去日数） × 不稼働係数 ＋ 撤去不能期間</p>
+            
+            <!-- エクセル風日数表 -->
+            <div class="overflow-x-auto max-h-[60vh] border border-gray-300">
+                <table class="excel-table" id="mainTable">
+                    <thead>
+                        <tr>
+                            <th class="w-8 no-print text-gray-400" title="削除（非表示）">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                            </th>
+                            <th class="w-16">区分</th>
+                            <th class="w-64 text-left">作業名</th>
+                            <th class="w-24 bg-blue-50 text-blue-800">数量</th>
+                            <th class="w-16">単位</th>
+                            <th class="w-24">日当り作業量</th>
+                            <th class="w-24 text-blue-700">日数</th>
+                        </tr>
+                    </thead>
+                    <tbody id="taskList">
+                        <!-- JSで動的生成 -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 集計サマリー -->
+        <div class="flex flex-col md:flex-row gap-4">
+            <!-- 係数入力 -->
+            <div class="w-full md:w-64 bg-white p-4 rounded shadow-sm border border-gray-200 print-shadow-none self-start shrink-0">
+                <h3 class="text-xs font-bold text-gray-600 mb-3 border-l-4 border-gray-400 pl-2">係数・期間設定 (任意)</h3>
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between border-b border-gray-100 pb-2">
+                        <label class="text-xs text-gray-600">不稼働係数</label>
+                        <input type="number" id="nonOpFactor" value="1.0" step="0.01" min="1.0" oninput="calculateSummary()" class="w-16 p-1 border border-gray-300 rounded text-right text-xs bg-gray-50 focus:ring-blue-500">
+                    </div>
+                    <div class="flex items-center justify-between border-b border-gray-100 pb-2">
+                        <label class="text-xs text-gray-600">撤去不能期間</label>
+                        <div class="relative w-16">
+                            <input type="number" id="holidays" value="0" step="1" min="0" oninput="calculateSummary()" class="w-full p-1 pr-4 border border-gray-300 rounded text-right text-xs bg-gray-50 focus:ring-blue-500">
+                            <span class="absolute right-1 top-1 text-gray-400 text-[10px] mt-0.5">日</span>
+                        </div>
+                    </div>
+                </div>
+
+                <details class="mt-4 no-print group">
+                    <summary class="text-[10px] text-blue-600 cursor-pointer font-bold hover:underline list-none flex items-center gap-1">
+                        <svg class="w-3 h-3 group-open:rotate-90 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+                        不稼働係数について（基準書より）
+                    </summary>
+                    <div class="mt-2 text-[10px] text-gray-600 leading-relaxed p-2 bg-gray-50 rounded border border-gray-200">
+                        <p class="font-bold">１－２ 履行期間の算定<br>（１） 不稼働係数（測量業務，地質調査業務に適用）</p>
+                        <p class="mt-1">不稼働係数は，不稼働日（土曜・日曜の休日，祝祭日，各地域の降雨日数，その他特殊条件）を基に算出した係数である。業務に必要な日数に係数をかけることで不稼働日を含んだ日数を算定することができる。</p>
+                        <p class="mt-1"><span class="font-bold">１） 外業の不稼働係数</span><br>外業の不稼働係数は，土木工事で定められたものを準用する。</p>
+                        <p class="mt-1"><span class="font-bold">２） 内業の不稼働係数</span><br>内業の不稼働係数は，下記の値とする。<br>不稼働係数（内業） ： １．５</p>
+                    </div>
+                </details>
+            </div>
+
+            <!-- 結果表示 -->
+            <div class="flex-grow bg-white p-5 rounded shadow-md border-t-4 border-green-500 print-shadow-none">
+                <h3 class="font-bold text-green-800 mb-3 border-b border-gray-200 pb-2 text-center">供用日数 算定結果</h3>
+                
+                <div class="space-y-2 text-sm text-gray-600 px-4">
+                    <div class="flex justify-between">
+                        <span>・架設日数 小計</span>
+                        <span id="sum_install" class="font-mono">0.000 日</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span>・調査・試験等 小計</span>
+                        <span id="sum_task" class="font-mono">0.000 日</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span>・撤去日数 小計</span>
+                        <span id="sum_remove" class="font-mono">0.000 日</span>
+                    </div>
+                    <div class="border-t border-dashed border-gray-300 pt-1 pb-1"></div>
+                    <div class="flex justify-between font-bold text-gray-800">
+                        <span>実稼働日数 合計</span>
+                        <span id="sum_working" class="font-mono">0.000 日</span>
+                    </div>
+                </div>
+
+                <div class="mt-4 bg-green-50 p-4 rounded text-center border border-green-200">
+                    <p class="text-xs text-gray-500 mb-1">実稼働日数 × 不稼働係数 ＋ 撤去不能期間 ＝</p>
+                    <p class="text-4xl font-extrabold text-gray-800 font-mono tracking-tight"><span id="res_total">0.00</span> <span class="text-base font-normal">日</span></p>
+                    
+                    <div class="flex justify-center gap-6 mt-3 text-sm text-gray-600">
+                        <div>切り上げ: <strong class="text-black" id="res_ceil">0</strong> 日</div>
+                        <div>小数第一位: <strong class="text-black" id="res_round">0.0</strong> 日</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. マスター設定ページ -->
+    <div id="page-settings" class="max-w-7xl mx-auto px-4 pb-10 hidden relative container-max mt-4">
+        <div class="bg-white p-6 rounded shadow-md border-t-4 border-gray-600">
+            
+            <!-- 上段：タイトルとボタン -->
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-4">
+                <div>
+                    <h2 class="text-xl font-bold text-gray-800">日当り作業量 マスター設定</h2>
+                    <p class="text-sm text-gray-500 mt-1">基準書の改定等に合わせて、日当り作業量(W)と掲載ページを更新してください。項目の追加・削除はできません。</p>
+                </div>
+                <div class="flex flex-wrap gap-2 w-full md:w-auto justify-end">
+                    <button onclick="restoreDefaultMaster()" class="bg-gray-100 hover:bg-gray-200 px-4 py-2 rounded text-sm font-bold border border-gray-300 transition shrink-0 whitespace-nowrap">初期値に戻す</button>
+                    <button onclick="triggerSaveMaster()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm font-bold shadow transition shrink-0 whitespace-nowrap">変更を保存する</button>
+                </div>
+            </div>
+            
+            <!-- 下段：設定項目 -->
+            <div class="flex flex-wrap items-center gap-3 mb-4">
+                <div class="flex items-center gap-2 text-sm text-gray-700 bg-gray-50 p-2 rounded border border-gray-200 shadow-sm w-fit">
+                    <span class="font-bold">適用基準書：</span>
+                    <input type="text" id="baseYear" value="令和7" onchange="syncYearAndSave()" class="w-16 border border-gray-300 rounded px-1 py-1 text-center focus:ring-blue-500 font-bold text-blue-700">
+                    <span class="font-bold">年度 設計業務等標準積算基準書</span>
+                </div>
+                <div class="flex items-center gap-2 text-sm text-blue-800 bg-blue-50 p-2 rounded border border-blue-200 shadow-sm w-fit" title="土質ボーリングをオールコアで行う場合の補正係数です">
+                    <span class="font-bold">土質ボーリング（オールコア）補正係数：</span>
+                    <input type="number" id="allCoreFactor" value="0.85" step="0.01" min="0" onchange="syncYearAndSave()" class="w-20 border border-blue-300 rounded px-1 py-1 text-center focus:ring-blue-500 font-bold text-blue-700 bg-white">
+                </div>
+            </div>
+            
+            <div class="overflow-x-auto max-h-[60vh] border border-gray-300 bg-gray-50 mt-4">
+                <table class="excel-table w-full">
+                    <thead>
+                        <tr>
+                            <th class="w-48">カテゴリ</th>
+                            <th class="w-20">区分</th>
+                            <th class="w-72">作業名</th>
+                            <th class="w-16">単位</th>
+                            <th class="w-32 bg-blue-50">日当り作業量 (W)</th>
+                            <th class="w-32 bg-blue-50">ページ数</th>
+                        </tr>
+                    </thead>
+                    <tbody id="masterList">
+                        <!-- JSで動的生成 -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 確認用カスタムモーダル -->
+    <div id="confirmModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-sm p-6 text-center transform transition-all">
+            <h3 id="confirmTitle" class="text-lg font-bold text-gray-800 mb-2">確認</h3>
+            <p id="confirmMessage" class="text-sm text-gray-600 mb-6">実行しますか？</p>
+            <div class="flex justify-center gap-3">
+                <button onclick="closeConfirm()" class="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-100 transition font-bold">キャンセル</button>
+                <button id="confirmExecuteBtn" class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 font-bold shadow transition">実行する</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 設定保存用のキー ---
+        const CALC_STORAGE_KEY = 'monorail_calc_rows_v23';
+        const MASTER_STORAGE_KEY = 'monorail_master_data_v23';
+
+        // --- 基準書に基づく固定のマスターデータ構造 ---
+        const defaultMasterData = [
+            // 土質ボーリング（ノンコア） φ66mm
+            { cat: '土質ボーリング（ノンコア）', type: 'task', name: '粘性土・シルトφ66mm', w: 7, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（ノンコア）', type: 'task', name: '砂・砂質土φ66mm', w: 6, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（ノンコア）', type: 'task', name: '礫混じり土砂φ66mm', w: 4, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（ノンコア）', type: 'task', name: '玉石混じり土砂φ66mm', w: 2, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（ノンコア）', type: 'task', name: '固結シルト・固結粘土φ66mm', w: 4, unit: 'm', page: '2-2-6' },
+            // 土質ボーリング（ノンコア） φ86mm
+            { cat: '土質ボーリング（ノンコア）', type: 'task', name: '粘性土・シルトφ86mm', w: 6, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（ノンコア）', type: 'task', name: '砂・砂質土φ86mm', w: 5, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（ノンコア）', type: 'task', name: '礫混じり土砂φ86mm', w: 3, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（ノンコア）', type: 'task', name: '玉石混じり土砂φ86mm', w: 2, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（ノンコア）', type: 'task', name: '固結シルト・固結粘土φ86mm', w: 4, unit: 'm', page: '2-2-6' },
+            // 土質ボーリング（ノンコア） φ116mm
+            { cat: '土質ボーリング（ノンコア）', type: 'task', name: '粘性土・シルトφ116mm', w: 5, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（ノンコア）', type: 'task', name: '砂・砂質土φ116mm', w: 4, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（ノンコア）', type: 'task', name: '礫混じり土砂φ116mm', w: 3, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（ノンコア）', type: 'task', name: '玉石混じり土砂φ116mm', w: 2, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（ノンコア）', type: 'task', name: '固結シルト・固結粘土φ116mm', w: 3, unit: 'm', page: '2-2-6' },
+            
+            // 土質ボーリング（オールコア） ※補正係数0.85で自動計算されるグループ
+            { cat: '土質ボーリング（オールコア）', type: 'task', name: '粘性土・シルトφ66mm（オールコア）', isAllCore: true, refName: '粘性土・シルトφ66mm', w: 5.95, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（オールコア）', type: 'task', name: '砂・砂質土φ66mm（オールコア）', isAllCore: true, refName: '砂・砂質土φ66mm', w: 5.1, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（オールコア）', type: 'task', name: '礫混じり土砂φ66mm（オールコア）', isAllCore: true, refName: '礫混じり土砂φ66mm', w: 3.4, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（オールコア）', type: 'task', name: '玉石混じり土砂φ66mm（オールコア）', isAllCore: true, refName: '玉石混じり土砂φ66mm', w: 1.7, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（オールコア）', type: 'task', name: '固結シルト・固結粘土φ66mm（オールコア）', isAllCore: true, refName: '固結シルト・固結粘土φ66mm', w: 3.4, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（オールコア）', type: 'task', name: '粘性土・シルトφ86mm（オールコア）', isAllCore: true, refName: '粘性土・シルトφ86mm', w: 5.1, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（オールコア）', type: 'task', name: '砂・砂質土φ86mm（オールコア）', isAllCore: true, refName: '砂・砂質土φ86mm', w: 4.25, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（オールコア）', type: 'task', name: '礫混じり土砂φ86mm（オールコア）', isAllCore: true, refName: '礫混じり土砂φ86mm', w: 2.55, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（オールコア）', type: 'task', name: '玉石混じり土砂φ86mm（オールコア）', isAllCore: true, refName: '玉石混じり土砂φ86mm', w: 1.7, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（オールコア）', type: 'task', name: '固結シルト・固結粘土φ86mm（オールコア）', isAllCore: true, refName: '固結シルト・固結粘土φ86mm', w: 3.4, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（オールコア）', type: 'task', name: '粘性土・シルトφ116mm（オールコア）', isAllCore: true, refName: '粘性土・シルトφ116mm', w: 4.25, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（オールコア）', type: 'task', name: '砂・砂質土φ116mm（オールコア）', isAllCore: true, refName: '砂・砂質土φ116mm', w: 3.4, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（オールコア）', type: 'task', name: '礫混じり土砂φ116mm（オールコア）', isAllCore: true, refName: '礫混じり土砂φ116mm', w: 2.55, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（オールコア）', type: 'task', name: '玉石混じり土砂φ116mm（オールコア）', isAllCore: true, refName: '玉石混じり土砂φ116mm', w: 1.7, unit: 'm', page: '2-2-6' },
+            { cat: '土質ボーリング（オールコア）', type: 'task', name: '固結シルト・固結粘土φ116mm（オールコア）', isAllCore: true, refName: '固結シルト・固結粘土φ116mm', w: 2.55, unit: 'm', page: '2-2-6' },
+            
+            // 岩盤ボーリング（オールコア）
+            { cat: '岩盤ボーリング（オールコア）', type: 'task', name: '軟岩φ66mm', w: 4, unit: 'm', page: '2-2-6' },
+            { cat: '岩盤ボーリング（オールコア）', type: 'task', name: '中硬岩φ66mm', w: 3, unit: 'm', page: '2-2-6' },
+            { cat: '岩盤ボーリング（オールコア）', type: 'task', name: '硬岩φ66mm', w: 3, unit: 'm', page: '2-2-6' },
+            { cat: '岩盤ボーリング（オールコア）', type: 'task', name: '極硬岩φ66mm', w: 2, unit: 'm', page: '2-2-6' },
+            { cat: '岩盤ボーリング（オールコア）', type: 'task', name: '破砕帯φ66mm', w: 2, unit: 'm', page: '2-2-6' },
+            
+            { cat: '岩盤ボーリング（オールコア）', type: 'task', name: '軟岩φ76mm', w: 4, unit: 'm', page: '2-2-6' },
+            { cat: '岩盤ボーリング（オールコア）', type: 'task', name: '中硬岩φ76mm', w: 3, unit: 'm', page: '2-2-6' },
+            { cat: '岩盤ボーリング（オールコア）', type: 'task', name: '硬岩φ76mm', w: 3, unit: 'm', page: '2-2-6' },
+            { cat: '岩盤ボーリング（オールコア）', type: 'task', name: '極硬岩φ76mm', w: 2, unit: 'm', page: '2-2-6' },
+            { cat: '岩盤ボーリング（オールコア）', type: 'task', name: '破砕帯φ76mm', w: 2, unit: 'm', page: '2-2-6' },
+            
+            { cat: '岩盤ボーリング（オールコア）', type: 'task', name: '軟岩φ86mm', w: 4, unit: 'm', page: '2-2-6' },
+            { cat: '岩盤ボーリング（オールコア）', type: 'task', name: '中硬岩φ86mm', w: 3, unit: 'm', page: '2-2-6' },
+            
+            // サンプリング
+            { cat: 'サンプリング', type: 'task', name: 'シンウォールサンプリング', w: 5, unit: '本', page: '2-2-8' },
+            { cat: 'サンプリング', type: 'task', name: 'デニソンサンプリング', w: 4, unit: '本', page: '2-2-8' },
+            { cat: 'サンプリング', type: 'task', name: 'トリプルサンプリング', w: 3, unit: '本', page: '2-2-8' },
+            
+            // サウンディング及び原位置試験
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '標準貫入試験（粘性土・シルト）', w: 16, unit: '回', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '標準貫入試験（砂・砂質土）', w: 14, unit: '回', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '標準貫入試験（礫混じり土砂）', w: 11, unit: '回', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '標準貫入試験（玉石混じり土砂）', w: 9, unit: '回', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '標準貫入試験（固結シルト・固結粘土）', w: 12, unit: '回', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '標準貫入試験（軟岩）', w: 11, unit: '回', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '孔内水平載荷試験（普通載荷）', w: 3, unit: '回', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '孔内水平載荷試験（中圧載荷）', w: 2, unit: '回', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '孔内水平載荷試験（高圧載荷）', w: 2, unit: '回', page: '2-2-10' },
+            
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '現場透水試験（オーガ法）', w: 2, unit: '回', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '現場透水試験（ケーシング法）', w: 2, unit: '回', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '現場透水試験（一重管式）', w: 1, unit: '回', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '現場透水試験（二重管式）', w: 1, unit: '回', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '現場透水試験（揚水法）', w: 1, unit: '回', page: '2-2-10' },
+            
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: 'スクリューウエイト貫入試験', w: 22, unit: 'm', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '機械式コーン貫入試験20kN', w: 12, unit: 'm', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: '機械式コーン貫入試験100kN', w: 11, unit: 'm', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: 'ポータブルコーン貫入試験（単管式）', w: 25, unit: 'm', page: '2-2-10' },
+            { cat: 'サウンディング及び原位置試験', type: 'task', name: 'ポータブルコーン貫入試験（二重管式）', w: 15, unit: 'm', page: '2-2-10' },
+            
+            { cat: '現場内小運搬（人肩）', type: 'task', name: '人肩運搬（50m以下）', w: 3.2, unit: 't', page: '2-2-14' },
+            { cat: '現場内小運搬（人肩）', type: 'task', name: '人肩運搬（50m超100m以下）', w: 1.3, unit: 't', page: '2-2-14' },
+            
+            { cat: '現場内小運搬（クローラ）', type: 'task', name: '特装車運搬（100m以下）', w: 3.5, unit: 't', page: '2-2-14' },
+            { cat: '現場内小運搬（クローラ）', type: 'task', name: '特装車運搬（100m超300m以下）', w: 1.9, unit: 't', page: '2-2-14' },
+            { cat: '現場内小運搬（クローラ）', type: 'task', name: '特装車運搬（300m超500m以下）', w: 1.4, unit: 't', page: '2-2-14' },
+            { cat: '現場内小運搬（クローラ）', type: 'task', name: '特装車運搬（500m超1000m以下）', w: 1.2, unit: 't', page: '2-2-14' },
+            
+            { cat: '現場内小運搬（モノレール）', type: 'task', name: 'モノレール運搬（50m以下）', w: 3.4, unit: 't', page: '2-2-14' },
+            { cat: '現場内小運搬（モノレール）', type: 'task', name: 'モノレール運搬（50m超100m以下）', w: 2.8, unit: 't', page: '2-2-14' },
+            { cat: '現場内小運搬（モノレール）', type: 'task', name: 'モノレール運搬（100m超200m以下）', w: 2.3, unit: 't', page: '2-2-14' },
+            { cat: '現場内小運搬（モノレール）', type: 'task', name: 'モノレール運搬（200m超300m以下）', w: 1.0, unit: 't', page: '2-2-14' },
+            { cat: '現場内小運搬（モノレール）', type: 'task', name: 'モノレール運搬（300m超500m以下）', w: 1.0, unit: 't', page: '2-2-14' },
+            { cat: '現場内小運搬（モノレール）', type: 'task', name: 'モノレール運搬（500m超1000m以下）', w: 1.0, unit: 't', page: '2-2-14' },
+            
+            { cat: 'モノレール 架設', type: 'install', name: 'モノレール運搬・架設（50m以下）', w: 1.2, unit: '箇所', page: '' },
+            { cat: 'モノレール 架設', type: 'install', name: 'モノレール運搬・架設（50m超100m以下）', w: 0.6, unit: '箇所', page: '' },
+            { cat: 'モノレール 架設', type: 'install', name: 'モノレール運搬・架設（100m超200m以下）', w: 0.3, unit: '箇所', page: '' },
+            { cat: 'モノレール 架設', type: 'install', name: 'モノレール運搬・架設（200m超300m以下）', w: 0.2, unit: '箇所', page: '' },
+            { cat: 'モノレール 架設', type: 'install', name: 'モノレール運搬・架設（300m超500m以下）', w: 0.16, unit: '箇所', page: '' },
+            { cat: 'モノレール 架設', type: 'install', name: 'モノレール運搬・架設（500m超1000m以下）', w: 0.08, unit: '箇所', page: '' },
+            
+            { cat: 'モノレール 撤去', type: 'remove', name: 'モノレール運搬・撤去（50m以下）', w: 1.66, unit: '箇所', page: '' },
+            { cat: 'モノレール 撤去', type: 'remove', name: 'モノレール運搬・撤去（50m超100m以下）', w: 0.74, unit: '箇所', page: '' },
+            { cat: 'モノレール 撤去', type: 'remove', name: 'モノレール運搬・撤去（100m超200m以下）', w: 0.6, unit: '箇所', page: '' },
+            { cat: 'モノレール 撤去', type: 'remove', name: 'モノレール運搬・撤去（200m超300m以下）', w: 0.35, unit: '箇所', page: '' },
+            { cat: 'モノレール 撤去', type: 'remove', name: 'モノレール運搬・撤去（300m超500m以下）', w: 0.31, unit: '箇所', page: '' },
+            { cat: 'モノレール 撤去', type: 'remove', name: 'モノレール運搬・撤去（500m超1000m以下）', w: 0.1, unit: '箇所', page: '' },
+            
+            { cat: '足場仮設', type: 'task', name: '平坦地足場（0.3m以下）', w: 2, unit: '箇所', page: '2-2-16' },
+            { cat: '足場仮設', type: 'task', name: '平坦地足場（0.3m超）', w: 1.25, unit: '箇所', page: '2-2-16' },
+            { cat: '足場仮設', type: 'task', name: '湿地足場', w: 1, unit: '箇所', page: '2-2-16' },
+            { cat: '足場仮設', type: 'task', name: '傾斜地足場（15度〜30度未満）', w: 1, unit: '箇所', page: '2-2-16' },
+            { cat: '足場仮設', type: 'task', name: '傾斜地足場（30度〜45度未満）', w: 0.5, unit: '箇所', page: '2-2-16' },
+            { cat: '足場仮設', type: 'task', name: '傾斜地足場（45度〜60度）', w: 0.5, unit: '箇所', page: '2-2-16' },
+            { cat: '足場仮設', type: 'task', name: '水上足場（水深1m以下）', w: 0.5, unit: '箇所', page: '2-2-16' },
+            { cat: '足場仮設', type: 'task', name: '水上足場（水深3m以下）', w: 0.5, unit: '箇所', page: '2-2-16' },
+            { cat: '足場仮設', type: 'task', name: '水上足場（水深5m以下）', w: 0.3, unit: '箇所', page: '2-2-16' },
+            
+            { cat: 'その他', type: 'task', name: '準備及び後片付け', w: 1.0, unit: '業務', page: '2-2-18' },
+            { cat: 'その他', type: 'task', name: '搬入路伐採', w: 223.0, unit: 'm', page: '2-2-18' },
+            { cat: 'その他', type: 'task', name: '環境保全仮囲い', w: 8, unit: '箇所', page: '2-2-18' },
+            { cat: 'その他', type: 'task', name: '調査孔閉塞', w: 9, unit: '箇所', page: '2-2-18' }
+        ];
+
+        let masterData = []; // W, page等の基準データ
+        let rowsData = [];   // 算定表のデータ (qty, k, isHidden を保持。項目構成はmasterDataと完全一致)
+
+        // --- タブ切り替え制御 ---
+        function switchTab(tabId) {
+            if (tabId === 'calc') {
+                document.getElementById('page-calc').classList.remove('hidden');
+                document.getElementById('page-settings').classList.add('hidden');
+                
+                document.getElementById('tab-calc').classList.add('border-blue-600', 'text-blue-700');
+                document.getElementById('tab-calc').classList.remove('border-transparent', 'text-gray-500');
+                document.getElementById('tab-settings').classList.add('border-transparent', 'text-gray-500');
+                document.getElementById('tab-settings').classList.remove('border-blue-600', 'text-blue-700');
+                
+                renderTable(); // マスターの変更を反映
+            } else {
+                document.getElementById('page-calc').classList.add('hidden');
+                document.getElementById('page-settings').classList.remove('hidden');
+                
+                document.getElementById('tab-settings').classList.add('border-blue-600', 'text-blue-700');
+                document.getElementById('tab-settings').classList.remove('border-transparent', 'text-gray-500');
+                document.getElementById('tab-calc').classList.add('border-transparent', 'text-gray-500');
+                document.getElementById('tab-calc').classList.remove('border-blue-600', 'text-blue-700');
+                
+                renderMasterTable();
+            }
+        }
+
+        // --- データロード処理 ---
+        function loadData() {
+            // 1. マスターデータのロード (w, page)
+            const savedMaster = localStorage.getItem(MASTER_STORAGE_KEY);
+            if (savedMaster) {
+                try {
+                    const parsed = JSON.parse(savedMaster);
+                    // 項目構成は常に defaultMasterData をベースにし、保存されたWとページを上書きする
+                    masterData = defaultMasterData.map(def => {
+                        const found = parsed.data.find(m => m.name === def.name);
+                        return found ? { ...def, w: found.w, page: found.page } : { ...def };
+                    });
+                    document.getElementById('baseYear').value = parsed.baseYear || "令和7";
+                    document.getElementById('printBaseYear').innerText = parsed.baseYear || "令和7";
+                    const displayEl = document.getElementById('displayBaseYear');
+                    if(displayEl) displayEl.innerText = parsed.baseYear || "令和7";
+                    document.getElementById('allCoreFactor').value = parsed.allCoreFactor || "0.85";
+                } catch(e) {
+                    masterData = JSON.parse(JSON.stringify(defaultMasterData));
+                }
+            } else {
+                masterData = JSON.parse(JSON.stringify(defaultMasterData));
+            }
+
+            // 2. 計算データのロード (qty, k, isHidden)
+            const savedCalc = localStorage.getItem(CALC_STORAGE_KEY);
+            let calcMap = {};
+            if (savedCalc) {
+                try {
+                    const parsed = JSON.parse(savedCalc);
+                    document.getElementById('nonOpFactor').value = parsed.nonOpFactor || "1.0";
+                    document.getElementById('holidays').value = parsed.holidays || "0";
+                    parsed.rows.forEach(r => {
+                        calcMap[r.name] = r;
+                    });
+                } catch(e) {}
+            }
+
+            // 3. rowsData の構築 (masterData の項目構成と完全一致させる)
+            rowsData = masterData.map(m => {
+                const savedRow = calcMap[m.name];
+                
+                // 初回ロード時（または意図的なデフォルト時）の「準備及び後片付け」は1にする
+                let defaultQty = 0;
+                if (!savedCalc && m.name === '準備及び後片付け') {
+                    defaultQty = 1;
+                }
+                
+                return {
+                    ...m,
+                    qty: savedRow ? savedRow.qty : defaultQty,
+                    k: savedRow ? savedRow.k : 1.0,
+                    isHidden: savedRow ? !!savedRow.isHidden : false
+                };
+            });
+        }
+
+        // --- 初期化 ---
+        function initApp() {
+            loadData();
+            renderTable();
+        }
+
+        // ==========================================
+        //  算定表 (計算ページ) の機能
+        // ==========================================
+
+        function renderTable() {
+            const tbody = document.getElementById('taskList');
+            tbody.innerHTML = '';
+            
+            let currentCat = '';
+            let hiddenCount = 0;
+
+            rowsData.forEach((row, index) => {
+                // 非表示フラグが立っている行はスキップ
+                if (row.isHidden) {
+                    hiddenCount++;
+                    return;
+                }
+
+                // カテゴリ見出し
+                if (row.cat !== currentCat) {
+                    currentCat = row.cat;
+                    const trHeader = document.createElement('tr');
+                    trHeader.innerHTML = `<td colspan="7" class="category-header">${currentCat}</td>`;
+                    tbody.appendChild(trHeader);
+                }
+
+                const tr = document.createElement('tr');
+                tr.id = `row_${index}`;
+                
+                const w_prime = row.w;
+                const days = w_prime > 0 && row.qty > 0 ? (row.qty / w_prime) : 0;
+
+                const typeLabel = row.type === 'install' ? '架設' : (row.type === 'remove' ? '撤去' : '調査');
+                const typeColor = row.type === 'install' ? 'text-blue-600' : (row.type === 'remove' ? 'text-red-600' : 'text-gray-500');
+                
+                const rowClass = row.qty > 0 ? 'active-row' : '';
+                const qtyClass = row.qty > 0 ? 'active-qty' : 'qty-input';
+                
+                const displayQty = row.qty === 0 ? '' : row.qty;
+
+                tr.className = rowClass;
+                tr.innerHTML = `
+                    <td class="text-center no-print bg-white">
+                        <button onclick="hideRow(${index})" class="text-gray-400 hover:text-red-600 p-1 rounded transition" title="この行を非表示にする">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                        </button>
+                    </td>
+                    <td class="text-center text-xs font-bold ${typeColor}">${typeLabel}</td>
+                    <td class="px-2 font-medium text-gray-700 text-sm">${row.name}</td>
+                    <td class="p-0">
+                        <input type="number" id="qty_${index}" value="${displayQty}" placeholder="0" min="0" step="0.01" onfocus="this.select()" oninput="updateRow(${index}, 'qty', parseFloat(this.value)||0)" class="w-full h-full text-right px-2 ${qtyClass}">
+                    </td>
+                    <td class="text-center text-xs text-gray-600">${row.unit}</td>
+                    <td class="readonly-cell text-gray-500" title="日当り作業量(W)はマスター設定で管理されています">${row.w}</td>
+                    <td class="readonly-cell text-blue-700 font-bold" id="days_${index}">${days.toFixed(3)}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            // 「復元」ボタンの表示切り替え
+            const restoreBtn = document.getElementById('restoreHiddenBtn');
+            if (hiddenCount > 0) {
+                restoreBtn.classList.remove('hidden');
+                document.getElementById('hiddenCountText').innerText = hiddenCount;
+            } else {
+                restoreBtn.classList.add('hidden');
+            }
+
+            calculateSummary(); // 計算と保存
+        }
+
+        // 行を非表示（削除扱い）にする処理
+        function hideRow(index) {
+            rowsData[index].isHidden = true;
+            rowsData[index].qty = 0; // 数量もリセット
+            calculateSummary();
+            renderTable();
+        }
+
+        // 非表示にした行を全て元に戻す処理
+        function restoreHiddenRows() {
+            rowsData.forEach(r => r.isHidden = false);
+            calculateSummary();
+            renderTable();
+        }
+
+        function clearAllQuantities() {
+            showConfirm('数量クリア', '入力されたすべての数量をリセットしますか？\n（「準備及び後片付け」は1になります）', () => {
+                rowsData.forEach(row => {
+                    row.qty = (row.name === '準備及び後片付け') ? 1 : 0;
+                });
+                document.getElementById('nonOpFactor').value = "1.0";
+                document.getElementById('holidays').value = "0";
+                renderTable();
+            });
+        }
+
+        function updateRow(index, field, value) {
+            rowsData[index][field] = value;
+            
+            const r = rowsData[index];
+            const wp = r.w;
+            const days = wp > 0 && r.qty > 0 ? (r.qty / wp) : 0;
+            
+            document.getElementById(`days_${index}`).innerText = days.toFixed(3);
+
+            if (field === 'qty') {
+                const tr = document.getElementById(`row_${index}`);
+                const qtyInput = document.getElementById(`qty_${index}`);
+                if (tr && qtyInput) {
+                    if (r.qty > 0) {
+                        tr.classList.add('active-row');
+                        qtyInput.classList.add('active-qty');
+                        qtyInput.classList.remove('qty-input');
+                    } else {
+                        tr.classList.remove('active-row');
+                        qtyInput.classList.add('qty-input');
+                        qtyInput.classList.remove('active-qty');
+                    }
+                }
+            }
+            calculateSummary();
+        }
+
+        function calculateSummary() {
+            let sumInstall = 0, sumTask = 0, sumRemove = 0;
+
+            // 数量が0より大きく、かつ非表示でない場合のみ加算（qtyはhide時に0になるが念のため）
+            rowsData.forEach(r => {
+                if (r.qty > 0 && !r.isHidden) {
+                    const wp = r.w;
+                    const d = wp > 0 ? (r.qty / wp) : 0;
+                    if (r.type === 'install') sumInstall += d;
+                    else if (r.type === 'remove') sumRemove += d;
+                    else sumTask += d;
+                }
+            });
+
+            const totalWorking = sumInstall + sumTask + sumRemove;
+            const nonOp = parseFloat(document.getElementById('nonOpFactor').value) || 1.0;
+            const hols = parseFloat(document.getElementById('holidays').value) || 0;
+            
+            const grandTotal = (totalWorking * nonOp) + hols;
+
+            document.getElementById('sum_install').innerText = sumInstall.toFixed(3) + ' 日';
+            document.getElementById('sum_task').innerText = sumTask.toFixed(3) + ' 日';
+            document.getElementById('sum_remove').innerText = sumRemove.toFixed(3) + ' 日';
+            document.getElementById('sum_working').innerText = totalWorking.toFixed(3) + ' 日';
+            
+            document.getElementById('res_total').innerText = grandTotal.toFixed(2);
+            document.getElementById('res_ceil').innerText = Math.ceil(grandTotal);
+            document.getElementById('res_round').innerText = (Math.round(grandTotal * 10) / 10).toFixed(1);
+            
+            // 算定表のデータを保存 (isHiddenフラグも一緒に保存される)
+            const dataToSave = {
+                rows: rowsData,
+                nonOpFactor: document.getElementById('nonOpFactor').value,
+                holidays: document.getElementById('holidays').value
+            };
+            localStorage.setItem(CALC_STORAGE_KEY, JSON.stringify(dataToSave));
+        }
+
+        // ==========================================
+        //  マスター設定ページの機能
+        // ==========================================
+
+        // 年度の同期と保存、およびオールコア補正係数の変更に伴う自動計算
+        function syncYearAndSave() {
+            const yearStr = document.getElementById('baseYear').value;
+            document.getElementById('printBaseYear').innerText = yearStr;
+            const displayEl = document.getElementById('displayBaseYear');
+            if(displayEl) displayEl.innerText = yearStr;
+            autoSaveMaster(); // 保存時にオールコアの再計算も走ります
+        }
+
+        function renderMasterTable() {
+            const tbody = document.getElementById('masterList');
+            tbody.innerHTML = '';
+            
+            masterData.forEach((row, index) => {
+                const typeLabel = row.type === 'install' ? '架設' : (row.type === 'remove' ? '撤去' : '調査');
+                const tr = document.createElement('tr');
+                
+                // オールコア項目のWは自動計算のためReadOnlyにする
+                const wInputAttr = row.isAllCore 
+                    ? 'readonly title="ノンコアの数値から自動計算されます" class="m-w px-2 w-full text-right h-full bg-gray-100 text-gray-500 cursor-not-allowed"' 
+                    : 'class="m-w px-2 w-full text-right h-full"';
+
+                tr.innerHTML = `
+                    <td class="px-2 py-1 text-xs font-bold text-gray-600 bg-gray-50 border-b">${row.cat}</td>
+                    <td class="px-2 py-1 text-xs text-center bg-gray-50 border-b">${typeLabel}</td>
+                    <td class="px-2 py-1 text-sm font-medium bg-gray-50 border-b">${row.name}</td>
+                    <td class="px-2 py-1 text-center text-xs bg-gray-50 border-b">${row.unit}</td>
+                    <td class="border-b"><input type="number" ${wInputAttr} value="${row.w}" step="0.01" onchange="autoSaveMaster()"></td>
+                    <td class="border-b"><input type="text" class="m-page px-2 w-full text-center text-xs h-full" value="${row.page || ''}" placeholder="例: P.123" onchange="autoSaveMaster()"></td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // 入力時の自動保存用（内部）
+        function autoSaveMaster() {
+            const tbody = document.getElementById('masterList');
+            const rows = tbody.querySelectorAll('tr');
+            
+            const factor = parseFloat(document.getElementById('allCoreFactor').value) || 0;
+
+            // まず手入力された値（ノンコア等）をマスターデータに反映
+            rows.forEach((tr, index) => {
+                const wInput = tr.querySelector('.m-w');
+                const pageInput = tr.querySelector('.m-page');
+                if (wInput && pageInput && masterData[index]) {
+                    if (!masterData[index].isAllCore) {
+                        masterData[index].w = parseFloat(wInput.value) || 0;
+                    }
+                    masterData[index].page = pageInput.value.trim();
+                }
+            });
+
+            // オールコア項目のWを再計算してDOM（マスター表）を更新
+            masterData.forEach((m, index) => {
+                if (m.isAllCore && m.refName) {
+                    const refItem = masterData.find(x => x.name === m.refName);
+                    if (refItem) {
+                        m.w = parseFloat((refItem.w * factor).toFixed(3)); // 係数を掛けて少数第3位で丸め
+                        // DOMも直接更新（フォーカス維持のため）
+                        const tr = tbody.children[index];
+                        if (tr) {
+                            const wInput = tr.querySelector('.m-w');
+                            if (wInput) wInput.value = m.w;
+                        }
+                    }
+                }
+            });
+
+            const baseYear = document.getElementById('baseYear').value;
+            const dataToSave = { baseYear: baseYear, allCoreFactor: factor, data: masterData };
+            localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(dataToSave));
+
+            // rowsData（算定表側のデータ）にも最新のWとページを反映
+            rowsData.forEach((r, i) => {
+                r.w = masterData[i].w;
+                r.page = masterData[i].page;
+            });
+            
+            // 算定表側の計算結果もアップデートしておく
+            calculateSummary();
+        }
+
+        // 保存ボタン用（アラート付き）
+        function triggerSaveMaster() {
+            autoSaveMaster();
+            alert('マスター設定を保存しました。');
+        }
+
+        function restoreDefaultMaster() {
+            showConfirm('マスターの初期化', '編集した作業量やページ番号を破棄し、初期値に戻しますか？', () => {
+                masterData = JSON.parse(JSON.stringify(defaultMasterData));
+                document.getElementById('baseYear').value = "令和7";
+                document.getElementById('printBaseYear').innerText = "令和7";
+                const displayEl = document.getElementById('displayBaseYear');
+                if(displayEl) displayEl.innerText = "令和7";
+                document.getElementById('allCoreFactor').value = "0.85";
+                autoSaveMaster();
+                renderMasterTable();
+            });
+        }
+
+        // --- 確認ダイアログ ---
+        let confirmAction = null;
+        function showConfirm(title, message, callback) {
+            document.getElementById('confirmTitle').innerText = title;
+            document.getElementById('confirmMessage').innerText = message;
+            confirmAction = callback;
+            document.getElementById('confirmModal').classList.remove('hidden');
+        }
+        function closeConfirm() {
+            document.getElementById('confirmModal').classList.add('hidden');
+            confirmAction = null;
+        }
+        document.getElementById('confirmExecuteBtn').addEventListener('click', () => {
+            if (confirmAction) confirmAction();
+            closeConfirm();
+        });
+
+        // 起動処理
+        window.onload = initApp;
+    </script>
+</body>
+</html>
